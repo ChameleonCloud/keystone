@@ -457,8 +457,8 @@ def _verify_assertion_binary_is_installed():
         )
     except subprocess.CalledProcessError:
         msg = (
-            f'Unable to locate {CONF.saml.xmlsec1_binary} binary on the system. Check to make '
-            'sure it is installed.'
+            f'Unable to locate {CONF.saml.xmlsec1_binary} binary on '
+            'the system. Check to make sure it is installed.'
         )
         tr_msg = _(
             'Unable to locate %(binary)s binary on the system. Check to '
@@ -492,8 +492,8 @@ def _sign_assertion(assertion):
     for option in ('keyfile', 'certfile'):
         if ',' in getattr(CONF.saml, option, ''):
             raise exception.UnexpectedError(
-                f'The configuration value in `keystone.conf [saml] {option}` cannot '
-                'contain a comma (`,`). Please fix your configuration.'
+                f'The configuration value in `keystone.conf [saml] {option}` '
+                'cannot contain a comma (`,`). Please fix your configuration.'
             )
 
     # xmlsec1 --sign --privkey-pem privkey,cert --id-attr:ID <tag> <file>
@@ -547,7 +547,11 @@ def _sign_assertion(assertion):
             msg,
             {
                 'reason': e,
-                'output': ' ' + e.output if hasattr(e, 'output') else '',
+                'output': (
+                    ' ' + e.output.decode('utf-8', errors='replace')
+                    if hasattr(e, 'output')
+                    else ''
+                ),
             },
         )
         raise exception.SAMLSigningError(reason=e)

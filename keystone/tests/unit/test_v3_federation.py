@@ -4360,7 +4360,7 @@ class SAMLGenerationTests(test_v3.RestfulTestCase):
                 raise subprocess.CalledProcessError(
                     returncode=sample_returncode,
                     cmd=CONF.saml.xmlsec1_binary,
-                    output=sample_output,
+                    output=sample_output.encode('utf-8'),
                 )
 
         with mock.patch.object(
