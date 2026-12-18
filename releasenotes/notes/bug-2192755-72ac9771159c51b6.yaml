@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    [`bug 2192755 <https://bugs.launchpad.net/keystone/+bug/2192755>`_]
+    Fixed an issue where federated users disabled for inactivity by
+    ``[security_compliance] disable_user_account_days_inactive`` could remain
+    disabled instead of being re-enabled on their next successful sign-in
+    through their identity provider. A successful federated sign-in now
+    re-enables such users. Accounts already marked disabled in the database
+    before this fix must still be re-enabled manually by an administrator.

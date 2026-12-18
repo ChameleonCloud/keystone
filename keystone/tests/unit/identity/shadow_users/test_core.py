@@ -11,7 +11,11 @@
 # under the License.
 
 import copy
+import datetime
+from unittest import mock
 import uuid
+
+from oslo_utils import timeutils
 
 from keystone.common import driver_hints
 from keystone.common import provider_api
@@ -114,6 +118,86 @@ class ShadowUsersCoreTests:
 
         # The number os users must remain 1
         self.assertEqual(1, len(users))
+
+    @mock.patch.object(timeutils, 'utcnow')
+    def test_shadow_federated_user_enables_inactive_user(self, mock_utcnow):
+        days_inactive = 90
+        self.config_fixture.config(
+            group='security_compliance',
+            disable_user_account_days_inactive=days_inactive,
+        )
+        now = datetime.datetime(2025, 1, 1)
+        mock_utcnow.return_value = now
+
+        federated_user = copy.deepcopy(self.federated_user)
+        self.normalize_federated_user_properties_for_test(
+            federated_user, email=self.email
+        )
+        user = PROVIDERS.identity_api.shadow_federated_user(
+            federated_user['idp_id'],
+            federated_user['protocol_id'],
+            federated_user,
+        )
+
+        # Advance time past the inactivity limit and cache the disabled user
+        # via get_user().
+        mock_utcnow.return_value = now + datetime.timedelta(
+            days=days_inactive + 1
+        )
+        user = PROVIDERS.identity_api.get_user(user['id'])
+        self.assertFalse(user['enabled'])
+
+        # Signing in again through the identity provider re-enables the user.
+        PROVIDERS.identity_api.shadow_federated_user(
+            federated_user['idp_id'],
+            federated_user['protocol_id'],
+            federated_user,
+        )
+        user = PROVIDERS.identity_api.get_user(user['id'])
+        self.assertTrue(user['enabled'])
+
+    @mock.patch.object(timeutils, 'utcnow')
+    def test_shadow_federated_user_with_new_email_enables_inactive_user(
+        self, mock_utcnow
+    ):
+        days_inactive = 90
+        self.config_fixture.config(
+            group='security_compliance',
+            disable_user_account_days_inactive=days_inactive,
+        )
+        now = datetime.datetime(2025, 1, 1)
+        mock_utcnow.return_value = now
+
+        federated_user = copy.deepcopy(self.federated_user)
+        self.normalize_federated_user_properties_for_test(
+            federated_user, email=self.email
+        )
+        user = PROVIDERS.identity_api.shadow_federated_user(
+            federated_user['idp_id'],
+            federated_user['protocol_id'],
+            federated_user,
+        )
+
+        # Advance time past the inactivity limit and cache the disabled user
+        # via get_user().
+        mock_utcnow.return_value = now + datetime.timedelta(
+            days=days_inactive + 1
+        )
+        user = PROVIDERS.identity_api.get_user(user['id'])
+        self.assertFalse(user['enabled'])
+
+        # Signing in again with a new email exercises update_user() and still
+        # re-enables the user.
+        new_email = uuid.uuid4().hex
+        federated_user['email'] = new_email
+        PROVIDERS.identity_api.shadow_federated_user(
+            federated_user['idp_id'],
+            federated_user['protocol_id'],
+            federated_user,
+        )
+        user = PROVIDERS.identity_api.get_user(user['id'])
+        self.assertTrue(user['enabled'])
+        self.assertEqual(new_email, user['email'])
 
     @staticmethod
     def normalize_federated_user_properties_for_test(

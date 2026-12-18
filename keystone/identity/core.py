@@ -1740,16 +1740,6 @@ class Manager(manager.Manager):
             user_dict = PROVIDERS.shadow_users_api.get_federated_user(
                 idp_id, protocol_id, user['id']
             )
-
-            if email:
-                LOG.debug(
-                    "Executing the e-mail update for federated user [%s].",
-                    user,
-                )
-
-                user_ref = {"email": email}
-                self.update_user(user_dict['id'], user_ref)
-                user_dict.update({"email": email})
         except exception.UserNotFound:
             federated_dict = {
                 'idp_id': idp_id,
@@ -1761,7 +1751,24 @@ class Manager(manager.Manager):
             user_dict = PROVIDERS.shadow_users_api.create_federated_user(
                 user["domain"]['id'], federated_dict, email=email
             )
+
+        # User.enabled is computed from last_active_at. Record this sign-in
+        # before update_user() below so a stale last_active_at does not
+        # persist enabled=False to the database.
         PROVIDERS.shadow_users_api.set_last_active_at(user_dict['id'])
+
+        # get_user() may have cached this user as disabled for inactivity;
+        # clear the cache so tokens for this sign-in are not rejected.
+        self.get_user.invalidate(self, user_dict['id'])
+
+        if email and email != user_dict.get('email'):
+            LOG.debug(
+                "Executing the e-mail update for federated user [%s].", user
+            )
+
+            user_ref = {"email": email}
+            self.update_user(user_dict['id'], user_ref)
+            user_dict.update({"email": email})
         return user_dict
 
     def shadow_federated_user(self, idp_id, protocol_id, user, group_ids=None):
